@@ -9,7 +9,7 @@ export async function fetchRemoteData(cfg: WebDAVConfig): Promise<BackupData | n
     headers: {
       Authorization: getAuthHeader(cfg.username, cfg.password),
       'Cache-Control': 'no-cache, no-store, must-revalidate',
-      'Pragma': 'no-cache',
+      Pragma: 'no-cache',
     },
   });
   if (res.status === 404) return null;
@@ -40,4 +40,35 @@ export async function pushBackupToRemote(cfg: WebDAVConfig, data: BackupData): P
 
 function getAuthHeader(username: string, password: string) {
   return 'Basic ' + btoa(`${username}:${password}`);
+}
+
+export async function getJson(cfg: WebDAVConfig, path: string) {
+  const res = await fetch(cfg.url.replace(/\/+$/, '') + path, {
+    headers: { Authorization: getAuthHeader(cfg.username, cfg.password) },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(30000),
+  });
+  if (res.status === 404) return null;
+  if (res.status === 401) throw new Error('认证失败，请检查用户名和密码');
+  if (res.status !== 200) throw Error('读取失败 ' + res.status);
+  return { data: await res.json(), etag: res.headers.get('ETag') };
+}
+export async function putJson(
+  cfg: WebDAVConfig,
+  path: string,
+  data: unknown,
+  conditions: Record<string, string>,
+) {
+  const res = await fetch(cfg.url.replace(/\/+$/, '') + path, {
+    method: 'PUT',
+    headers: {
+      Authorization: getAuthHeader(cfg.username, cfg.password),
+      'Content-Type': 'application/json',
+      ...conditions,
+    },
+    body: JSON.stringify(data),
+    signal: AbortSignal.timeout(30000),
+  });
+  if (res.status === 401) throw new Error('认证失败，请检查用户名和密码');
+  return res.status;
 }

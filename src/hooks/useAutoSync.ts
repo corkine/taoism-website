@@ -1,3 +1,4 @@
+import {useMarks,syncMarks} from '../store/highlights';
 /**
  * useAutoSync
  *
@@ -18,7 +19,7 @@
 import { useEffect, useRef } from 'react';
 import { useAppStore } from '../store/useAppStore';
 
-const DIRTY_DEBOUNCE_MS = 5_000;
+const DIRTY_DEBOUNCE_MS = 3_000;
 const INITIAL_DELAY_MS = 800;
 
 export function useAutoSync(): void {
@@ -27,6 +28,14 @@ export function useAutoSync(): void {
     const dirtySince = useAppStore(s => s.dirtySince);
     const triggerAutoSync = useAppStore(s => s.triggerAutoSync);
 
+    const cfg = useAppStore(s=>s.webdavConfig);
+    const seq = useMarks(s=>s.seq);
+    const dirty = useMarks(s=>s.dirty);
+    useEffect(()=>{
+        if (!autoSync || !cfg?.url || !dirty) return;
+        const timer = window.setTimeout(()=>void syncMarks(cfg), DIRTY_DEBOUNCE_MS);
+        return ()=>window.clearTimeout(timer);
+    }, [autoSync,cfg,seq,dirty]);
     const debounceRef = useRef<number | null>(null);
 
     // Startup + visibilitychange triggers.
@@ -38,10 +47,12 @@ export function useAutoSync(): void {
             if (document.visibilityState === 'visible') run();
         };
 
+        window.addEventListener('online', run);
         const initial = window.setTimeout(run, INITIAL_DELAY_MS);
         document.addEventListener('visibilitychange', onVisible);
 
         return () => {
+            window.removeEventListener('online', run);
             window.clearTimeout(initial);
             document.removeEventListener('visibilitychange', onVisible);
         };

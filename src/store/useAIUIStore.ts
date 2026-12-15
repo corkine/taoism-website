@@ -22,6 +22,7 @@
 import { create } from 'zustand';
 
 export type PromptMode =
+    | ({kind:'selection';highlightId?:string} & import('../utils/record_merge').Anchor)
     | { kind: 'chapter'; bookId: string; chapterId: number }
     | { kind: 'snapshot'; prompt: string };
 

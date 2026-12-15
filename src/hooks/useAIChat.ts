@@ -94,7 +94,7 @@ export function useAIChat(settings: AISettings) {
               try {
                 const json = JSON.parse(trimmed.slice(6));
                 const delta = json.choices?.[0]?.delta?.content ?? '';
-                if (delta) {
+                if (delta && abortRef.current === controller) {
                   setMessages(prev => {
                     const copy = [...prev];
                     copy[copy.length - 1] = {
@@ -110,7 +110,7 @@ export function useAIChat(settings: AISettings) {
           }
         }
       } catch (err: any) {
-        if (err.name !== 'AbortError') {
+        if (err.name !== 'AbortError' && abortRef.current === controller) {
           setError(err.message ?? '请求失败');
           // Remove the empty assistant placeholder on error
           setMessages(prev => {
@@ -127,14 +127,19 @@ export function useAIChat(settings: AISettings) {
           });
         }
       } finally {
-        setIsStreaming(false);
-        abortRef.current = null;
+        if(abortRef.current===controller){
+          setIsStreaming(false);
+          abortRef.current = null;
+        }
       }
     },
     [settings] // `messages` removed — read via messagesRef instead
   );
 
   const clearMessages = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current=null;
+    setIsStreaming(false);
     messagesRef.current = [];
     setMessages([]);
     setError(null);

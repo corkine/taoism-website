@@ -6,10 +6,13 @@ import { WebDAVSyncModal } from './WebDAVSyncModal';
 import { ImportModal } from './ImportModal';
 import { useAppStore } from '../store/useAppStore';
 import { AboutModals } from './AboutModals';
+import { Summary } from './Highlights';
+import { useMarks } from '../store/highlights';
 import { SyncStatusDot } from './SyncStatusDot';
 
 interface HeaderProps {
   title: string;
+  bookId: string;
 }
 
 const BookNavLinks = React.memo(() => (
@@ -32,11 +35,13 @@ const BookNavLinks = React.memo(() => (
 
 export const Header = React.memo(({
   title,
+  bookId,
 }: HeaderProps) => {
   const [isWebDAVOpen, setIsWebDAVOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const isDirty = useAppStore(s => s.dirtySince !== null);
-  const clearDirty = useAppStore(s => s.clearDirty);
+  const marksDirty = useMarks(s=>s.dirty);
+  const marksStatus = useMarks(s=>s.status);
   const syncState = useAppStore(s => s.syncState);
   const webdavConfig = useAppStore(s => s.webdavConfig);
   const triggerSync = useAppStore(s => s.triggerSync);
@@ -46,8 +51,7 @@ export const Header = React.memo(({
 
   const handleGlobalExport = () => {
     exportToFile(false);
-    // After a successful export the local copy is safely persisted elsewhere.
-    clearDirty();
+
   };
 
   return (
@@ -68,26 +72,24 @@ export const Header = React.memo(({
 
         <div className="w-full md:w-auto md:text-right mt-2 md:mt-0">
           <div className="flex gap-3 md:gap-1 items-center justify-start md:justify-end mb-2 md:mb-1 flex-wrap relative">
-            <button onClick={() => setIsAboutOpen(true)} className="text-xs font-bold uppercase tracking-widest text-[#8C8471] hover:text-[#A63A2B] transition-colors font-sans flex items-center gap-1 py-1 rounded-sm">
+            <button onClick={() => setIsAboutOpen(true)} className="text-xs font-bold uppercase tracking-widest text-[#8C8471] hover:text-[#A63A2B] transition-colors font-sans flex items-center gap-1 py-1 rounded-sm cursor-pointer">
               关于
             </button>
             <span className="text-xs font-bold uppercase tracking-widest text-[#8C8471] font-sans">|</span>
-            <button onClick={handleGlobalExport} className="text-xs font-bold uppercase tracking-widest text-[#8C8471] hover:text-[#A63A2B] transition-colors font-sans flex items-center gap-1 py-1 rounded-sm">
-              导出
-            </button>
-            <span className="text-xs font-bold uppercase tracking-widest text-[#8C8471] font-sans">|</span>
-            <button onClick={() => setIsImportOpen(true)} className="text-xs font-bold uppercase tracking-widest text-[#8C8471] hover:text-[#A63A2B] transition-colors font-sans flex items-center gap-1 py-1 rounded-sm cursor-pointer">
-              导入
-            </button>
+            <Summary
+              bookId={bookId}
+              className="text-xs font-bold uppercase tracking-widest text-[#8C8471] hover:text-[#A63A2B] transition-colors font-sans flex items-center gap-1 py-1 rounded-sm cursor-pointer"
+            />
             <span className="text-xs font-bold uppercase tracking-widest text-[#8C8471] font-sans">|</span>
             <SyncStatusDot
-              syncState={syncState}
-              isDirty={isDirty}
+              syncState={marksStatus.includes('失败') ? {...syncState,status:'error',message:marksStatus} : syncState}
+              isDirty={isDirty || marksDirty}
+              onClick={()=>setIsWebDAVOpen(true)}
             />
             <button
               onClick={() => setIsWebDAVOpen(true)}
-              title={syncState.message || '点击打开在线同步面板'}
-              className="text-xs font-bold uppercase tracking-widest text-[#8C8471] hover:text-[#A63A2B] transition-colors font-sans flex items-center gap-1.5 py-1 rounded-sm"
+              title={syncState.message || '点击打开在线同步与本地备份面板'}
+              className="text-xs font-bold uppercase tracking-widest text-[#8C8471] hover:text-[#A63A2B] transition-colors font-sans flex items-center gap-1.5 py-1 rounded-sm cursor-pointer"
             >
               同步
             </button>
@@ -105,6 +107,8 @@ export const Header = React.memo(({
         globalLastSyncTime={syncState.lastSyncTime}
         onTriggerSync={triggerSync}
         onFinalizeSync={finalizeSync}
+        onExport={handleGlobalExport}
+        onOpenImport={() => setIsImportOpen(true)}
       />
 
       <ImportModal

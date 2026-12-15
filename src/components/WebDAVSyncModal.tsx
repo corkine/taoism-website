@@ -1,3 +1,4 @@
+import {useMarks} from '../store/highlights';
 import React, { useState, useEffect, useCallback } from 'react';
 import { X, Cloud, Upload, Download, CheckCircle, AlertCircle, Loader, Settings, ArrowUpDown } from 'lucide-react';
 import {
@@ -19,6 +20,8 @@ interface WebDAVSyncModalProps {
   onClose: () => void;
   onTriggerSync?: () => Promise<{ needsConfirm: boolean; conflicts?: any[]; mergedData?: any; needsReload?: boolean }>;
   onFinalizeSync?: (mergedData: any) => Promise<void>;
+  onExport?: () => void;
+  onOpenImport?: () => void;
   globalSyncStatus?: GlobalSyncStatus;
   globalSyncMessage?: string;
   globalLastSyncTime?: string | null;
@@ -29,6 +32,8 @@ export function WebDAVSyncModal({
   onClose,
   onTriggerSync,
   onFinalizeSync,
+  onExport,
+  onOpenImport,
   globalSyncStatus,
   globalSyncMessage,
   globalLastSyncTime,
@@ -37,6 +42,8 @@ export function WebDAVSyncModal({
   const setStoreConfig = useAppStore(s => s.setWebdavConfig);
   const triggerUpload = useAppStore(s => s.triggerUpload);
   const triggerDownload = useAppStore(s => s.triggerDownload);
+  const markStatus = useMarks(s => s.status);
+  const marksDirty = useMarks(s => s.dirty);
   const autoSync = useAppStore(s => s.autoSync);
   const setAutoSync = useAppStore(s => s.setAutoSync);
 
@@ -262,8 +269,15 @@ export function WebDAVSyncModal({
                 <p className="text-xs text-[#1A1A1A] font-sans truncate" title={config.url}>
                   {config.url}
                 </p>
-                <p className="text-[10px] text-[#8C8471] font-sans mt-0.5">
-                  文件路径：<a href={config.url+WEBDAV_REMOTE_PATH} target="_blank" rel="noopener noreferrer">{WEBDAV_REMOTE_PATH}</a>
+                <p className="text-[10px] text-[#8C8471] font-sans mt-1 leading-relaxed break-all">
+                  同步文件：
+                  <a href={config.url + WEBDAV_REMOTE_PATH} target="_blank" rel="noopener noreferrer" className="hover:text-[#A63A2B] hover:underline">
+                    {WEBDAV_REMOTE_PATH}
+                  </a>
+                  <span className="mx-1 text-[#E2DED0]">·</span>
+                  <a href={config.url + '/daoism_highlights.json'} target="_blank" rel="noopener noreferrer" className="hover:text-[#A63A2B] hover:underline">
+                    /daoism_highlights.json
+                  </a>
                 </p>
               </div>
             </div>
@@ -285,53 +299,69 @@ export function WebDAVSyncModal({
                   {status.type === 'success' && remoteInfo?.syncedAt && (
                     <p className="text-[10px] font-sans text-[#8C8471]">远程：{formatTime(remoteInfo.syncedAt)}</p>
                   )}
+                  {markStatus && (
+                    <p role="status" className={`text-[10px] font-sans mt-0.5 ${markStatus.includes('失败') ? 'text-[#A63A2B] font-bold' : 'text-[#8C8471]'}`}>
+                      {markStatus}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
             {status.type === 'idle' && (
-              <div className="flex items-center gap-2 text-[#8C8471]">
-                <span className="text-xs font-sans">服务器已就绪，点击下方按钮手动上传或下载数据。</span>
-              </div>
+              markStatus.includes('失败') ? (
+                <div role="status" className="flex items-center gap-2 px-3 py-2 bg-[#A63A2B]/5 border-l-2 border-[#A63A2B]">
+                  <AlertCircle size={12} className="text-[#A63A2B] flex-shrink-0" />
+                  <p className="text-[11px] font-sans text-[#A63A2B] font-bold">{markStatus}</p>
+                </div>
+              ) : marksDirty ? (
+                <div role="status" className="flex items-center gap-2 px-3 py-2 bg-[#F59E0B]/10 border-l-2 border-[#F59E0B]">
+                  <p className="text-[11px] font-sans text-[#1A1A1A]">有本地划线修改待同步，点击下方「双向同步」即可合并上传。</p>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-[#8C8471]">
+                  <span className="text-xs font-sans">
+                    {autoSync ? '已开启自动同步，也可点击下方按钮立即同步。' : '服务器已就绪，点击下方按钮同步数据。'}
+                  </span>
+                </div>
+              )
             )}
 
-            {/* 视觉平衡，上传到云端不使用边框，双向同步加一个细边框 */}
             <div>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  onClick={triggerUpload}
-                  disabled={status.type === 'loading'}
-                  className="flex items-center justify-center gap-2 px-4 py-3 bg-[#1A1A1A] text-white text-[11px] uppercase tracking-widest font-bold font-sans hover:bg-[#A63A2B] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <Upload size={13} />
-                  上传到云端
-                </button>
-                <button
-                  onClick={triggerDownload}
-                  disabled={status.type === 'loading'}
-                  className="flex items-center justify-center gap-2 px-4 py-3 border-2 border-[#1A1A1A] text-[#1A1A1A] text-[11px] uppercase tracking-widest font-bold font-sans hover:border-[#A63A2B] hover:text-[#A63A2B] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <Download size={13} />
-                  从云端下载
-                </button>
-              </div>
-
               <button
                 onClick={handleSync}
                 disabled={status.type === 'loading'}
-                className="mt-3 w-full flex items-center justify-center gap-2 px-4 py-3 border-1 border-transparent bg-[#A63A2B] text-white text-[11px] uppercase tracking-widest font-bold font-sans hover:bg-[#1A1A1A] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-[#A63A2B] text-white text-[11px] uppercase tracking-widest font-bold font-sans hover:bg-[#1A1A1A] transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 <ArrowUpDown size={13} />
                 双向同步
               </button>
 
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <button
+                  onClick={triggerUpload}
+                  disabled={status.type === 'loading'}
+                  className="flex items-center justify-center gap-2 px-4 py-2.5 border border-[#E2DED0] bg-white text-[#3D3D3D] text-[11px] uppercase tracking-widest font-bold font-sans hover:border-[#1A1A1A] hover:text-[#1A1A1A] transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <Upload size={12} />
+                  强制上传
+                </button>
+                <button
+                  onClick={triggerDownload}
+                  disabled={status.type === 'loading'}
+                  className="flex items-center justify-center gap-2 px-4 py-2.5 border border-[#E2DED0] bg-white text-[#3D3D3D] text-[11px] uppercase tracking-widest font-bold font-sans hover:border-[#1A1A1A] hover:text-[#1A1A1A] transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <Download size={12} />
+                  强制下载
+                </button>
+              </div>
             </div>
 
-            <p className="text-[10px] font-sans text-[#8C8471]/50 leading-relaxed">
-              上传/下载会直接覆盖；双向同步会合并本地未保存修改，冲突时需手动确认。
+            <p className="text-[10px] font-sans text-[#8C8471]/70 leading-relaxed">
+              双向同步会合并释义、分卷与划线；强制上传/下载仅直接覆盖释义与分卷备份。{' '}
               <button
                 onClick={() => checkRemote(config)}
                 disabled={status.type === 'loading'}
-                className="inline-block text-center text-[10px] uppercase tracking-widest font-sans text-[#8C8471] hover:text-[#A63A2B] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                className="inline-block text-[10px] uppercase tracking-widest font-sans text-[#8C8471] hover:text-[#A63A2B] underline transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 检查远程文件状态
               </button>
@@ -348,6 +378,37 @@ export function WebDAVSyncModal({
             >
               立即配置
             </button>
+          </div>
+        )}
+
+        {/* ── Local Backup Footer (always available, even without WebDAV) ── */}
+        {(onExport || onOpenImport) && (
+          <div className="px-8 py-4 border-t border-[#E2DED0] bg-[#F7F4EC]/70 flex items-center justify-between font-sans">
+            <span className="text-[10px] uppercase tracking-widest text-[#8C8471] font-bold">
+              本地备份
+            </span>
+            <div className="flex items-center gap-3 text-xs font-bold">
+              {onExport && (
+                <button
+                  onClick={onExport}
+                  className="text-[#8C8471] hover:text-[#A63A2B] transition-colors cursor-pointer"
+                >
+                  导出 JSON
+                </button>
+              )}
+              {onExport && onOpenImport && <span className="text-[#E2DED0]">|</span>}
+              {onOpenImport && (
+                <button
+                  onClick={() => {
+                    onClose();
+                    onOpenImport();
+                  }}
+                  className="text-[#8C8471] hover:text-[#A63A2B] transition-colors cursor-pointer"
+                >
+                  导入 / 预设
+                </button>
+              )}
+            </div>
           </div>
         )}
 

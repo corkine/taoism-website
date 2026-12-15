@@ -48,7 +48,7 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
         try {
           const raw = JSON.parse(evt.target?.result as string);
           const booksOnly = stripNonBookData(raw);
-          applyBackupData(booksOnly);
+          applyBackupData(booksOnly, true);
           setStatus({ type: 'success', message: '文件导入成功！' });
         } catch (err: any) {
           setStatus({ type: 'error', message: err.message || '无效的文件格式' });

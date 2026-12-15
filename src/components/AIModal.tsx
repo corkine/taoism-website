@@ -1,3 +1,6 @@
+import { SaveAnswer } from './SaveAnswer';
+import { useMarks, findMark } from '../store/highlights';
+import type { Anchor } from '../utils/record_merge';
 import React, {
   useState,
   useRef,
@@ -44,11 +47,12 @@ function renderContent(text: string) {
 // not when the user is typing in the input area.
 
 interface MessageListProps {
+  anchor?:Anchor; streaming:boolean;
   messages: Message[];
   error: string | null;
 }
 
-const MessageList = React.memo(({ messages, error }: MessageListProps) => {
+const MessageList = React.memo(({ messages, error,anchor,streaming }: MessageListProps) => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -61,7 +65,7 @@ const MessageList = React.memo(({ messages, error }: MessageListProps) => {
         <div className="h-full flex flex-col items-center justify-center text-center py-8 gap-3">
           <Bot size={32} className="text-[#E2DED0]" />
           <p className="text-[12px] text-[#8C8471] font-sans leading-relaxed">
-            将当前章节作为上下文<br />向 AI 提问任何问题
+            {anchor?'围绕选段提问':'将当前章节作为上下文'}<br />向 AI 提问任何问题
           </p>
         </div>
       )}
@@ -87,6 +91,7 @@ const MessageList = React.memo(({ messages, error }: MessageListProps) => {
             }}
           >
             {msg.content ? renderContent(msg.content) : <span className="opacity-40 text-xs">▋</span>}
+            {anchor&&msg.role==='assistant'&&msg.content&&(!streaming||idx<messages.length-1)&&<SaveAnswer anchor={anchor} text={msg.content}/>}
           </div>
         </div>
       ))}
@@ -207,7 +212,11 @@ export function AIModal() {
 
   // For chapter-mode prompts, subscribe only to the current book's
   // interpretations map so prompt re-derivation fires exactly when needed.
-  const chapterBookId = mode?.kind === 'chapter' ? mode.bookId : null;
+  const selection = mode?.kind === 'selection' ? mode : null;
+  const note = useMarks(s => selection?.highlightId
+    ? (s.records[selection.highlightId]?.value?.note ?? findMark(selection)?.value.note)
+    : null);
+  const chapterBookId = mode && mode.kind !== 'snapshot' ? mode.bookId : null;
   const interpretationsForBook = useAppStore(s =>
     chapterBookId ? s.interpretations[chapterBookId] : undefined
   );
@@ -220,11 +229,25 @@ export function AIModal() {
     const chapter = book?.content.find(c => c.id === mode.chapterId);
     if (!chapter) return undefined;
     const interp = interpretationsForBook?.[mode.chapterId];
+    if (selection) return `《${book.title}》 · ${chapter.title}
+本章原文：${chapter.content}
+个人释义：${interp||'无'}
+当前讨论选段：${selection.text}
+划线注释：${note||'无'}
+请围绕当前讨论选段，结合全章进行训诂、语境与义理分析，避免泛泛翻译全章。`;
     return buildChapterPrompt(chapter, interp);
-  }, [mode, interpretationsForBook]);
+  }, [mode, interpretationsForBook, selection, note]);
 
-  const { messages, isStreaming, error, sendMessage, stopStreaming, clearMessages } =
-    useAIChat(settings);
+  const chapterChat = useAIChat(settings);
+  const selectionChat = useAIChat(settings);
+  const { messages, isStreaming, error, sendMessage, stopStreaming } = selection ? selectionChat : chapterChat;
+  useEffect(() => selectionChat.clearMessages(), [selection, selectionChat.clearMessages]);
+
+  const phrases=selection?[
+    ['字词训诂','解释选段生僻字读音、通假字与词义'],
+    ['语境解析','结合全章解析选段含义与逻辑作用'],
+    ['评析注释','结合我的划线注释点评并延伸思考']
+  ].map(([title,message])=>({id:title,title,message,subtitle:message})):quickPhrases;
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isQuickMenuOpen, setIsQuickMenuOpen] = useState(false);
@@ -258,8 +281,8 @@ export function AIModal() {
 
   // Clear chat messages whenever the store signals a new session id
   useEffect(() => {
-    clearMessages();
-  }, [sessionId, clearMessages]);
+    if (useAIUIStore.getState().mode?.kind !== 'selection') chapterChat.clearMessages();
+  }, [sessionId,chapterChat.clearMessages]);
 
   // Reset position when reopened; focus input
   useEffect(() => {
@@ -316,8 +339,10 @@ export function AIModal() {
   }, []);
 
   const handleClose = useCallback(() => {
-    closeSession();
-  }, [closeSession]);
+    stopStreaming();
+    if (selection) useAIUIStore.setState({ mode: null, isVisible: false, isOpen: false });
+    else closeSession();
+  }, [closeSession, selection, stopStreaming]);
 
   const handleQuickPhrase = useCallback((phrase: QuickPhrase) => {
     setIsQuickMenuOpen(false);
@@ -520,7 +545,7 @@ export function AIModal() {
                     zIndex: 10,
                   }}
                 >
-                  {quickPhrases.map((phrase) => (
+                  {phrases.map((phrase) => (
                     <button
                       key={phrase.id}
                       onClick={() => handleQuickPhrase(phrase)}
@@ -581,7 +606,8 @@ export function AIModal() {
         </div>
 
         {/* ── Message List ── */}
-        <MessageList messages={messages} error={error} />
+        {selection&&<details className="px-4 py-2 text-sm text-[#a63a2b] max-h-32 overflow-auto bg-[#f6f1e8]"><summary className="cursor-pointer truncate">选段 · {selection.text}</summary>{selection.text}</details>}
+        <MessageList messages={messages} error={error} anchor={selection} streaming={isStreaming}/>
 
         {/* ── Input Area ── */}
         <InputArea

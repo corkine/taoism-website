@@ -1,3 +1,4 @@
+import { collection, importMarks, syncMarks } from './highlights';
 /**
  * useAppStore.ts
  *
@@ -239,7 +240,7 @@ interface AppState {
     finalizeSync: (mergedData: BackupData) => Promise<void>;
 
     // ── Backup helpers ──────────────────────────────────────────────
-    applyBackupData: (data: unknown) => void;
+    applyBackupData: (data: unknown, fromFile?: boolean) => void;
     currentBackup: (includeAI?: boolean) => BackupData;
     exportToFile: (includeAI?: boolean) => void;
 }
@@ -252,6 +253,16 @@ function pickNormalized(state: AppState): NormalizedState {
         aiSettings: state.aiSettings,
         quickPhrases: state.quickPhrases,
     };
+}
+
+let editSeq = 0;
+const pendingVersions = new WeakMap<BackupData, number>();
+function verifyVersion(version: number) {
+    if (version !== editSeq) {
+        const store = useAppStore.getState();
+        store.markDirty();
+        throw Error('同步期间内容有更新，已保留本地编辑，请重新同步');
+    }
 }
 
 export const useAppStore = create<AppState>()(
@@ -271,6 +282,7 @@ export const useAppStore = create<AppState>()(
 
             // ── Book actions ────────────────────────────────────────
             setPartitions: (bookId, parts) => {
+                editSeq++;
                 const now = new Date().toISOString();
                 set(state => ({
                     partitions: { ...state.partitions, [bookId]: parts },
@@ -280,6 +292,7 @@ export const useAppStore = create<AppState>()(
             },
 
             setInterpretation: (bookId, chapterId, value) => {
+                editSeq++;
                 const now = new Date().toISOString();
                 set(state => ({
                     interpretations: {
@@ -301,12 +314,14 @@ export const useAppStore = create<AppState>()(
 
             // ── AI settings ─────────────────────────────────────────
             setAISettings: (s) => {
+                editSeq++;
                 const now = new Date().toISOString();
                 set({ aiSettings: s, dirtySince: now, localLastWrite: now });
             },
 
             // ── Quick phrases ───────────────────────────────────────
             setQuickPhrases: (phrases) => {
+                editSeq++;
                 const now = new Date().toISOString();
                 set({ quickPhrases: phrases, dirtySince: now, localLastWrite: now });
             },
@@ -323,7 +338,9 @@ export const useAppStore = create<AppState>()(
                 get().setSyncStatus('syncing', '正在上传数据…');
                 try {
                     const payload = buildBackupData(pickNormalized(get()), true);
+                    const version = editSeq;
                     const syncedAt = await pushBackupToRemote(cfg, payload);
+                    verifyVersion(version);
                     set({
                         remoteLastSync: syncedAt,
                         localLastWrite: new Date().toISOString(),
@@ -341,7 +358,9 @@ export const useAppStore = create<AppState>()(
                 if (!cfg?.url) return { needsReload: false };
                 get().setSyncStatus('syncing', '正在下载数据…');
                 try {
+                    const version = editSeq;
                     const data = await fetchRemoteData(cfg);
+                    verifyVersion(version);
                     if (!data) {
                         get().setSyncStatus('error', '远程尚无备份文件，请先上传');
                         return { needsReload: false };
@@ -366,6 +385,7 @@ export const useAppStore = create<AppState>()(
                 const cfg = get().webdavConfig;
                 if (!cfg?.url) return { needsConfirm: false };
 
+                void syncMarks(cfg);
                 if (get().dirtySince === null) {
                     const res = await get().triggerDownload();
                     return { needsConfirm: false, needsReload: res.needsReload };
@@ -391,11 +411,14 @@ export const useAppStore = create<AppState>()(
 
                     if (conflicts.length > 0) {
                         get().setSyncStatus('idle', '发现合并冲突，请确认');
+                        pendingVersions.set(mergedData, editSeq);
                         return { needsConfirm: true, conflicts, mergedData };
                     }
 
                     get().setSyncStatus('syncing', '正在同步合并后的数据…');
+                    const version = editSeq;
                     await pushBackupToRemote(cfg, mergedData);
+                    verifyVersion(version);
                     get().applyBackupData(mergedData);
                     set({
                         remoteLastSync: mergedData.syncedAt,
@@ -417,7 +440,10 @@ export const useAppStore = create<AppState>()(
 
                 get().setSyncStatus('syncing', '正在应用合并结果…');
                 try {
+                    const version = pendingVersions.get(mergedData) ?? editSeq;
+                    verifyVersion(version);
                     await pushBackupToRemote(cfg, mergedData);
+                    verifyVersion(version);
                     get().applyBackupData(mergedData);
                     set({
                         remoteLastSync: mergedData.syncedAt,
@@ -459,8 +485,12 @@ export const useAppStore = create<AppState>()(
             },
 
             // ── Apply backup (file import or remote download) ───────
-            applyBackupData: (data) => {
+            applyBackupData: (data, fromFile = false) => {
                 const parsed = parseBackupData(data);
+                if (fromFile && typeof data === 'object' && data && 'highlights' in data) {
+                    importMarks(data.highlights);
+                }
+                editSeq++;
                 const now = new Date().toISOString();
                 set(state => ({
                     partitions: parsed.partitions,
@@ -476,7 +506,7 @@ export const useAppStore = create<AppState>()(
             currentBackup: (includeAI = true) => buildBackupData(pickNormalized(get()), includeAI),
             exportToFile: (includeAI = false) => {
                 const data = buildBackupData(pickNormalized(get()), includeAI);
-                downloadBackupFile(data);
+                downloadBackupFile({...data, highlights: collection()} as BackupData);
             },
         }),
         {

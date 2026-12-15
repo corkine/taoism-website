@@ -1,3 +1,4 @@
+import { HighlightText } from './Highlights';
 import React, { useRef, useState } from 'react';
 import { ChevronRight, Edit2, Bot } from 'lucide-react';
 import { Chapter } from '../types';
@@ -88,22 +89,7 @@ export const ChapterContent = React.memo(function ChapterContent({
         </div>
 
         <div className="relative">
-          {bookId !== 'laozi' ? (
-          <div className="text-xl md:text-2xl leading-loose text-[#2D2926] text-justify tracking-wide">
-            {selectedChapter.content.split(/\n\s*\n/).filter(paragraph => paragraph.trim()).map((paragraph, index) => (
-              <p
-                key={index}
-                className={`indent-[2em] whitespace-pre-wrap ${index > 0 ? 'mt-[1em]' : 'first-letter:text-[#A63A2B] first-letter:font-bold'}`}
-              >
-                {paragraph.trim()}
-              </p>
-            ))}
-          </div>
-          ) : (
-            <p className="text-xl md:text-2xl leading-loose text-[#2D2926] text-justify whitespace-pre-wrap tracking-wide first-letter:text-5xl md:first-letter:text-6xl first-letter:float-left first-letter:mr-3 md:first-letter:mr-4 first-letter:mt-1 md:first-letter:mt-2 first-letter:text-[#A63A2B] first-letter:font-bold">
-              {selectedChapter.content}
-            </p>
-          )}
+          <HighlightText key={bookId+selectedChapterId} bookId={bookId} chapterId={selectedChapterId} raw={selectedChapter.content}/>
         </div>
 
         {/* Interpretation Area */}

@@ -83,7 +83,7 @@ export default function BookPage({ bookId }: { bookId: string }) {
 
   return (
     <div className="max-w-7xl mx-auto min-h-screen bg-[#FDFBF7] text-[#1A1A1A] font-serif selection:bg-[#A63A2B]/10 selection:text-[#A63A2B]">
-      <Header title={bookConfig.title} />
+      <Header title={bookConfig.title} bookId={bookId} />
       <main className="mt-6 md:mt-8 px-6 md:px-12 pb-24 grid grid-cols-1 lg:grid-cols-12 gap-8 md:gap-12 relative z-10">
         <Sidebar
           bookId={bookId}
