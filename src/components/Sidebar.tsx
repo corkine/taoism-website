@@ -421,25 +421,28 @@ export const Sidebar = React.memo(({
           {Array.from({ length: chaptersCount }, (_, i) => i + 1).map(num => {
             const isMultiSelected = isMultiSelectMode && selectedChaptersForAI.has(num);
             const hasAnnotation = annotatedChapterIds.has(num);
+            const sectionIndex = mainSections.findIndex(
+              (sec) => num >= sec.startChapter && num <= sec.endChapter
+            );
+            const subSection = sectionIndex !== -1
+              ? mainSections[sectionIndex].subSections.find(
+                  (sub) => num >= sub.startChapter && num <= sub.endChapter
+                )
+              : undefined;
+            const isSubEnd = !isMultiSelectMode && subSection?.endChapter === num;
+
             let itemClasses = 'bg-[#A63A2B]/5 text-[#A63A2B] hover:bg-[#A63A2B]/10';
             if (isMultiSelected) {
               itemClasses = 'bg-[#A63A2B]/20 text-[#A63A2B] ring-1 ring-inset ring-[#A63A2B]';
             } else if (!isMultiSelectMode && selectedChapterId === num) {
               itemClasses = 'bg-[#A63A2B] text-white';
-            } else {
-              const sectionIndex = mainSections.findIndex(
-                (sec) => num >= sec.startChapter && num <= sec.endChapter
-              );
-              if (sectionIndex !== -1) {
-                itemClasses = colors[sectionIndex % colors.length];
-                if (hasAnnotation) {
-                  itemClasses += ' ' + ringColors[sectionIndex % ringColors.length];
-                }
-              } else {
-                if (hasAnnotation) {
-                  itemClasses += ' ring-1 ring-inset ring-[#A63A2B]/40';
-                }
+            } else if (sectionIndex !== -1) {
+              itemClasses = colors[sectionIndex % colors.length];
+              if (hasAnnotation) {
+                itemClasses += ' ' + ringColors[sectionIndex % ringColors.length];
               }
+            } else if (hasAnnotation) {
+              itemClasses += ' ring-1 ring-inset ring-[#A63A2B]/40';
             }
 
             return (
@@ -456,9 +459,16 @@ export const Sidebar = React.memo(({
                   }
                 }}
                 title={`第 ${num} 章`}
-                className={`w-full aspect-square text-[10px] flex items-center justify-center transition-colors font-sans outline-none ${itemClasses}`}
+                className={`relative w-full aspect-square text-[10px] flex items-center justify-center transition-colors font-sans outline-none ${itemClasses}`}
               >
                 {num}
+                {isSubEnd && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-0 bottom-0 w-[7px] h-[7px] bg-current opacity-75"
+                    style={{ clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
+                  />
+                )}
               </button>
             );
           })}

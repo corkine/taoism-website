@@ -126,15 +126,21 @@ export function ReviewNavPanel({
               {Array.from({ length: chaptersCount }, (_, i) => i + 1).map(num => {
                 const hasAnnotation = annotatedChapterIds.has(num);
                 const isSelected = selectedChapterId === num;
+                const sIdx = mainSections.findIndex(
+                  s => num >= s.startChapter && num <= s.endChapter,
+                );
+                const subSection = sIdx !== -1
+                  ? mainSections[sIdx].subSections.find(
+                      sub => num >= sub.startChapter && num <= sub.endChapter,
+                    )
+                  : undefined;
+                const isSubEnd = subSection?.endChapter === num;
                 
                 let itemClasses = '';
                 
                 if (isSelected) {
                   itemClasses = 'text-white';
                 } else {
-                  const sIdx = mainSections.findIndex(
-                    s => num >= s.startChapter && num <= s.endChapter,
-                  );
                   if (sIdx !== -1) {
                     itemClasses = colors[sIdx % colors.length];
                     if (hasAnnotation) itemClasses += ' ' + ringColors[sIdx % ringColors.length];
@@ -151,10 +157,17 @@ export function ReviewNavPanel({
                     id={`review-grid-ch-${num}`}
                     onClick={() => { onSelect(num); if (!isPinned) onClose(); }}
                     title={`第 ${num} 章`}
-                    className={`w-full aspect-square text-[10px] flex items-center justify-center transition-colors font-sans outline-none ${itemClasses}`}
+                    className={`relative w-full aspect-square text-[10px] flex items-center justify-center transition-colors font-sans outline-none ${itemClasses}`}
                     style={isSelected ? { background: 'var(--accent-red)', border: 'none' } : {}}
                   >
                     {num}
+                    {isSubEnd && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute right-0 bottom-0 w-[7px] h-[7px] bg-current opacity-75"
+                        style={{ clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
+                      />
+                    )}
                   </button>
                 );
               })}
